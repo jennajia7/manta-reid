@@ -1,6 +1,6 @@
 # Manta Ray Re-Identification from Belly Photos
 
-CS5100 (Foundations of AI), Fall 2026 final project. Jenna (Yiyun) Jia, Northeastern University.
+CS5330 (Pattern Recognition and Computer Vision), Fall 2026 final project. Jenna (Yiyun) Jia, Northeastern University.
 
 Every manta ray has a unique pattern of dark spots on its belly. Given a new belly photo, this project ranks the
 five most likely rays from the Kona manta catalog (mantarays.info, 379 rays, 4,240 photos), or says

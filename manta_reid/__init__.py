@@ -1,1 +1,1 @@
-"""Manta ray re-identification from belly photos (CS5100 final project)."""
+"""Manta ray re-identification from belly photos (CS5330 final project)."""
