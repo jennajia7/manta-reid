@@ -26,6 +26,7 @@ from manta_reid.pipeline import (Identifier, letterbox, load_catalog_boxes, load
 
 TOP_K = 5
 TILE = 320          # pixel size of the square photo tiles
+YOURS = (255, 170, 0)  # frame color that marks the user's own photo
 SPECIES = {"A": "Reef manta (Mobula alfredi)", "B": "Oceanic manta (Mobula birostris)"}
 SEX = {"M": "Male", "F": "Female", "U": "Unknown"}
 CATALOG_URL = "https://www.mantarays.info/"
@@ -85,6 +86,13 @@ def catalog_tile(image_dir: str, file: str, cropped: bool, size: int, boxes_path
     """A catalog photo as a square tile (cropped to the manta if asked), or None if it is not downloaded."""
     im = open_catalog_photo(image_dir, file, get_boxes(boxes_path) if cropped else None)
     return None if im is None else letterbox(im, size)
+
+
+def your_tile(im, size: int):
+    """The user's photo as a tile with a thick colored frame, so it stands out from the catalog photos."""
+    out = letterbox(im, size)
+    ImageDraw.Draw(out).rectangle((0, 0, size - 1, size - 1), outline=YOURS, width=max(6, size // 32))
+    return out
 
 
 def draw_box(im, box):
@@ -200,8 +208,9 @@ def show_tile(file: str, score: float, size: int = TILE) -> None:
 
 # ---- Overview: several photos of each candidate, most similar first ----
 st.subheader("Five closest rays")
-st.caption("Each row is one ray; its photos are sorted by similarity to your photo (shown under each photo with "
-           "the date it was taken). A ray's rank uses its best photo.")
+st.caption("Each row is one ray. Your photo comes first, in the orange frame; then the ray's catalog photos, "
+           "sorted by similarity to yours (shown under each photo with the date it was taken). "
+           "A ray's rank uses its best photo.")
 for i, c in enumerate(top, start=1):
     ray_photos = photos[c.ray_id]
     # Title above the row, so your photo and the catalog photos start at the same height
@@ -209,7 +218,7 @@ for i, c in enumerate(top, start=1):
                 + ("s" if len(ray_photos) != 1 else ""))
     cols = st.columns(1 + per_ray)
     with cols[0]:
-        st.image(letterbox(pred.query, TILE), caption="your photo", width="stretch")
+        st.image(your_tile(pred.query, TILE), caption="▲ YOUR PHOTO", width="stretch")
     for col, (file, score) in zip(cols[1:], ray_photos[:per_ray]):
         with col:
             show_tile(file, score)
@@ -227,7 +236,7 @@ else:
     k = 1
 left, right = st.columns(2)
 with left:
-    st.image(letterbox(pred.query, 720), caption="Your photo (what the model saw)", width="stretch")
+    st.image(your_tile(pred.query, 720), caption="▲ YOUR PHOTO (what the model saw)", width="stretch")
 with right:
     file, score = ray_photos[k - 1]
     tile = catalog_tile(image_dir, file, crop_catalog, 720, args.boxes)
