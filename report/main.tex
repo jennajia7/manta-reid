@@ -1,0 +1,412 @@
+\documentclass[conference,letterpaper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{Re-Identifying Manta Rays from Belly Photos:\\
+Fine-Tuned Embeddings vs.\ SIFT and CLIP}
+
+\author{\IEEEauthorblockN{Jenna (Yiyun) Jia}
+\IEEEauthorblockA{Khoury College of Computer Sciences, Northeastern University\\
+CS5100 Foundations of Artificial Intelligence, Fall 2026}}
+
+\maketitle
+
+\begin{abstract}
+Researchers recognize individual reef manta rays by the unique spot pattern on the belly, but matching a new photo
+against a catalog of hundreds of rays is slow manual work. This project asks whether fine-tuning a small network
+on manta identities ranks the correct ray higher for an unseen photo than two methods that need no training on
+mantas: SIFT keypoint matching and a frozen OpenCLIP image encoder. Using 4,240 identification photos of 379 rays
+from the public Kona catalog, the rays were split so that no test ray was seen in training, and query photos come
+from later dives than the catalog photos they are matched against. A YOLOv8n detector, trained on 300 hand-drawn
+boxes, crops the manta before matching. A ResNet-18 trained with a supervised contrastive loss places the correct ray
+first for 59.2\% of 184 test queries (95\% bootstrap range 51.1--67.7\%) and in the top five for 89.1\%, compared with
+22.3\% and 41.8\% for SIFT and 11.4\% and 40.2\% for OpenCLIP. Cropping helped every method. A cutoff for answering
+``no confident match'' that allowed 10\% false matches on validation rays allowed 24.5\% on test rays, so the system
+is best used to propose five candidates for a person to confirm. The system runs offline on a laptop in under a
+second per photo.
+\end{abstract}
+
+\begin{IEEEkeywords}
+animal re-identification, metric learning, supervised contrastive learning, SIFT, manta ray, photo-identification
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------------------------------------
+\section{Introduction}
+
+Photo-identification lets biologists follow individual animals over years without tagging them: each sighting is
+matched to a catalog of known individuals, and the resulting sighting histories feed population and movement
+studies~\cite{marshall2012}. Reef manta rays (\emph{Mobula alfredi}) are well suited to it because the pattern of
+dark spots on the belly (ventral side) is unique to each ray and stable over its life~\cite{marshall2012}. In Kona,
+Hawai`i, volunteers and dive operators have built a public catalog of 379 named rays with more than 4,500 photos,
+each labeled with the ray, the date and the dive (excursion) on which it was taken~\cite{mantacatalog}. Matching a new
+photo by eye against every ray in such a catalog takes an expert many minutes per photo, and the work grows with the
+catalog.
+
+The goal of this project is a tool that, given one belly photo, ranks the catalog rays so that the correct one
+appears near the top, and says ``no confident match'' when the ray may not be in the catalog. The research question
+is: \emph{can fine-tuning a small network on manta identities improve retrieval of the correct ray from an unseen
+belly photo, compared with SIFT keypoint matching and a pretrained image encoder that is not trained on mantas?}
+The targets set in the proposal were a top-1 gain of at least 5 points over SIFT with no loss in top-5.
+
+\subsection{Related work}
+\textbf{Keypoint matching.} Early computer-assisted photo-ID compared hand-picked or detected points: whale sharks
+were matched with an algorithm borrowed from astronomy~\cite{arzoumanian2005}, and Wild-ID matched SIFT
+features~\cite{lowe2004} across many species~\cite{bolger2012}. Manta Matcher, the global manta database, also uses
+SIFT keypoints on aligned belly photos~\cite{town2013}. SIFT needs no training data, which matters when most
+individuals have only a few photos, but it is sensitive to lighting, blur and viewing angle.
+
+\textbf{Learned embeddings.} Moskvyak \emph{et al.}~\cite{moskvyak2019} trained a CNN with a triplet loss so that
+photos of the same manta map to nearby embeddings, and reported large gains over keypoint methods on a manta
+dataset. The WildlifeDatasets toolkit~\cite{cermak2024} gathers 36 re-identification datasets and shows that
+general-purpose image features often fall short of features trained for re-identification. Supervised contrastive
+learning (SupCon)~\cite{khosla2020} extends contrastive learning to use every same-class pair in a batch, and is the
+loss used here. Large pretrained encoders such as CLIP~\cite{radford2021} transfer well to many tasks without
+fine-tuning, which makes a frozen CLIP model~\cite{openclip} a natural second baseline. Musgrave \emph{et
+al.}~\cite{musgrave2020} showed that metric-learning gains are often overstated when hyperparameters are tuned on the
+test set; this project therefore tunes on validation rays only and reports test results once.
+
+\subsection{Contributions and organization}
+This project (1) builds a benchmark from the Kona catalog that keeps test rays out of training and takes queries from
+later dives than the gallery; (2) compares SIFT, frozen OpenCLIP and a fine-tuned ResNet-18 on full photos and on
+detector crops, with 95\% bootstrap ranges; (3) measures how often each method's ``no confident match'' rule fails on
+rays that are not in the catalog; and (4) packages the result as a command-line tool and an offline demo app.
+Section~\ref{sec:data} describes the data and split, Section~\ref{sec:method} the methods and evaluation,
+Section~\ref{sec:results} the results and limitations, and Section~\ref{sec:conclusion} concludes.
+
+% ---------------------------------------------------------------------------------------------------
+\section{Data}\label{sec:data}
+
+\textbf{Source.} The catalog's public index lists 4,584 photos of 379 rays. A download script fetched 4,569 of them
+(15 links return HTTP 404) together with each photo's ray, date, excursion and an \emph{Ident} flag that the catalog
+sets on photos usable for identification. The benchmark uses the 4,240 \emph{Ident} photos. The labels are taken as
+correct, since the catalog is curated by manta researchers; no independent audit was done.
+
+\textbf{Split by ray.} A ray is \emph{eligible} if it has at least 5 photos from at least 3 excursions (123 rays).
+Eligible rays were shuffled (seed 42) and split 60/20/20 into training, validation and test rays, so no validation or
+test ray is seen in training. For each validation and test ray, photos from the latest third of its excursions are
+query candidates (at most 10 are sampled per ray), and photos from earlier excursions form its gallery; a query
+therefore never shares a dive with its gallery photos, as in real use. The 256 non-eligible rays are added to every
+gallery as \emph{distractors} and are never trained on. Table~\ref{tab:split} gives the resulting sizes; each query is
+ranked against about 280 candidate rays.
+
+\begin{table}[t]
+\caption{Split by ray. Queries come from later excursions than gallery photos of the same ray; distr.: distractor photos.}
+\label{tab:split}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrlrr}
+\toprule
+Split & Rays & Photos & Queries & Cand.\ rays \\
+\midrule
+Training   & 74  & 2,207 training & --- & --- \\
+Validation & 25  & 474 gallery + 386 distr. & 126 & 281 \\
+Test       & 24  & 656 gallery + 386 distr. & 184 & 280 \\
+Distractor & 256 & 386 (in every gallery) & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Detector labels.} Boxes around the whole manta (wings included) were drawn by hand on 300 randomly sampled
+photos in makesense.ai, in YOLO format.
+
+% ---------------------------------------------------------------------------------------------------
+\section{Methodology}\label{sec:method}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[node distance=0.45cm, every node/.style={font=\footnotesize},
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.95cm, inner sep=3pt, fill=gray!8},
+  arr/.style={-{Latex[length=1.6mm]}, thick}]
+\node[box] (photo) {Belly photo\\(long side 1024 px)};
+\node[box, right=of photo] (det) {YOLOv8n detector\\crop + 10\% margin};
+\node[box, right=of det, fill=red!8] (emb) {ResNet-18 + MLP head\\128-d unit embedding};
+\node[box, right=of emb] (rank) {Cosine vs.\ 4,240 catalog\\embeddings; ray score = max};
+\node[box, right=of rank] (out) {Top-5 rays +\\confident / no match};
+\draw[arr] (photo) -- (det); \draw[arr] (det) -- (emb); \draw[arr] (emb) -- (rank); \draw[arr] (rank) -- (out);
+\node[below=0.25cm of det, align=center, font=\scriptsize\itshape] {SIFT and OpenCLIP use the same crops};
+\node[below=0.25cm of rank, align=center, font=\scriptsize\itshape] {catalog embeddings computed once};
+\end{tikzpicture}
+\caption{Pipeline. Every method sees the same detector crop and is scored with the same ranking and metrics; only
+the similarity between a query and a catalog photo differs.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Problem definition}
+Given a query photo $q$ and a gallery of photos $g_1,\dots,g_N$ with ray labels $y(g_j)$, a method provides a
+similarity $s(q,g_j)$. Following common practice for re-identification with several photos per individual, the score
+of ray $r$ is its best-matching photo,
+\begin{equation}
+S(q,r)=\max_{j:\,y(g_j)=r} s(q,g_j),
+\end{equation}
+and rays are ranked by $S$. Fig.~\ref{fig:pipeline} shows the full pipeline.
+
+\subsection{Manta detector}
+A YOLOv8n detector~\cite{yolov8}, starting from COCO weights, was fine-tuned on the 300 labeled photos (240 training,
+60 validation) at 640 px for 50 epochs with batch size 16. At inference the most confident box above 0.25 is kept and
+widened by 10\% on each side so wing tips are not cut off. The detector found a box in 4,237 of 4,240 photos; the
+other three use the whole photo. The detector only localizes ``manta'' and knows nothing about identities.
+
+\subsection{Baseline 1: SIFT}
+SIFT~\cite{lowe2004} keypoints are extracted from the grayscale crop (long side at most 1024 px), keeping the 2,000
+strongest per photo. Each query descriptor is matched to its two nearest gallery descriptors by L2 distance, and the
+match counts as good if the nearest is closer than 0.75 times the second (Lowe's ratio test). $s(q,g)$ is the number of
+good matches. This is the method from the author's earlier course project, with brute-force matching moved to the GPU.
+
+\subsection{Baseline 2: frozen OpenCLIP}
+OpenCLIP~\cite{openclip} ViT-B/32 with OpenAI weights~\cite{radford2021} embeds each crop with its standard 224 px
+preprocessing; $s(q,g)$ is the cosine similarity. The model is not trained on mantas.
+
+\subsection{Main method: ResNet-18 with supervised contrastive loss}
+An ImageNet-pretrained ResNet-18~\cite{he2016} with its classifier replaced by a two-layer head (512--512--128, ReLU)
+maps a $320\times320$ crop to a 128-dimensional embedding $z$ with $\lVert z\rVert=1$. For a batch $B$ the SupCon
+loss~\cite{khosla2020} is
+\begin{equation}
+\mathcal{L}=\frac{1}{|B|}\sum_{i\in B}\frac{-1}{|P(i)|}\sum_{p\in P(i)}
+\log\frac{\exp(z_i\cdot z_p/\tau)}{\sum_{a\in B\setminus\{i\}}\exp(z_i\cdot z_a/\tau)},
+\end{equation}
+where $P(i)$ is the set of other photos of the same ray as $i$ and $\tau$ is the temperature. The loss pulls photos of
+one ray together and pushes other rays away; a small $\tau$ concentrates the push on the most similar wrong rays.
+Each batch holds 16 rays chosen uniformly with 4 photos each, so every photo has positives. Augmentation is a random
+resized crop (scale 0.6--1, aspect 0.75--1.33), rotation up to $\pm20^\circ$ and color jitter (brightness, contrast,
+saturation 0.3; hue 0.05). Horizontal flips are \emph{not} used, because a mirrored spot pattern is a different
+pattern. Training uses AdamW~\cite{loshchilov2019} (learning rate $3\times10^{-4}$, weight decay $10^{-4}$), a cosine
+schedule over at most 30 epochs, mixed precision, and early stopping after 5 epochs without a new best validation
+top-5. At test time $s(q,g)=z_q\cdot z_g$. All random seeds are 42.
+
+\subsection{Evaluation}
+\textbf{Ranking.} With $k$ the rank of the query's true ray, top-1 and top-5 accuracy are the fractions of queries with
+$k=1$ and $k\le5$, and
+\begin{equation}
+\text{mAP@5}=\frac{1}{|Q|}\sum_{q\in Q}\frac{\mathbb{1}[k_q\le5]}{k_q},
+\end{equation}
+which rewards placing the true ray higher within the top five. Ties count against the method.
+
+\textbf{No confident match.} To imitate a ray that is not in the catalog, each query is ranked again with its own ray
+removed; any answer the system gives is then wrong. Two rules decide whether the system names the top ray:
+\emph{score} (top-1 score $\ge t$) and \emph{margin} (top-1 minus top-2 score $\ge t$). For each method and rule, $t$
+is the value at which 10\% of validation queries without their ray would still get an answer. The
+\emph{false-match rate} is that fraction on a given split, and \emph{accepted \& correct} is the fraction of normal
+queries where the system answers and the answer is right. Each method keeps the rule with the higher accepted \&
+correct on validation.
+
+\textbf{Uncertainty.} With only 24 test rays, photos of one ray are not independent, so 95\% ranges come from a
+ray-level bootstrap~\cite{field2007}: the test rays are resampled with replacement 2,000 times, keeping all of each
+ray's queries, and the metric is recomputed. Differences between methods are resampled in pairs on the same queries.
+
+\textbf{Protocol.} Every choice (early-stopping metric, temperature, no-match rule and cutoff) was made on validation
+rays. Test results were then computed once with all settings frozen. Two earlier development runs (full photos and the
+first crop run) had also printed test numbers; no setting was changed because of them, and the final model is the
+checkpoint from the crop run, selected by validation. The full-photo numbers in Fig.~\ref{fig:fullcrop} come from the
+first of those runs.
+
+\subsection{Implementation}
+Training and evaluation run in one ordered Colab notebook on an NVIDIA T4 GPU; one ResNet-18 epoch takes about 70 s.
+The trained detector, the model and the embeddings of all 4,240 catalog photos are exported, so the command-line tool
+and the Streamlit demo identify a photo on a laptop without retraining.
+
+% ---------------------------------------------------------------------------------------------------
+\section{Results}\label{sec:results}
+
+\subsection{Retrieval on unseen rays}
+Table~\ref{tab:main} and Fig.~\ref{fig:results} give the test results on detector crops. The fine-tuned ResNet-18
+places the correct ray first for 59.2\% of queries and in the top five for 89.1\%. Its top-1 gain over SIFT is
+$+37.0$ points (95\% range $+25.0$ to $+48.1$) and its top-5 gain is $+47.3$ points ($+35.4$ to $+59.1$), so both
+proposal targets ($+5$ top-1, no loss in top-5) are met with the whole interval above the target. The frozen OpenCLIP
+model is worse than SIFT at top-1 and similar at top-5: features learned for general image--text matching do not
+separate individuals whose differences are a few spots, which agrees with the findings of~\cite{cermak2024}. On
+validation, the same model reached 67.5\% top-1 and 89.7\% top-5; the lower test top-1 reflects both the small
+number of rays and the fact that the model was selected on validation.
+
+\begin{table}[t]
+\caption{Test results on detector crops (184 queries, 24 rays, about 280 candidate rays each), with 95\%
+ray-level bootstrap ranges. FM: false-match rate (lower is better); A\&C: accepted \& correct.}
+\label{tab:main}
+\centering
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{lccccc}
+\toprule
+Method & Top-1 (\%) & Top-5 (\%) & mAP@5 & FM (\%) & A\&C (\%) \\
+\midrule
+SIFT & 22.3 & 41.8 & .287 & 9.8 & 4.3 \\[-2pt]
+ & {\scriptsize 13.4--32.6} & {\scriptsize 31.6--53.4} & {\scriptsize .197--.391} & {\scriptsize 6.4--13.4} & {\scriptsize 1.0--8.5} \\
+OpenCLIP & 11.4 & 40.2 & .211 & 14.7 & 2.7 \\[-2pt]
+ & {\scriptsize 5.4--17.2} & {\scriptsize 33.7--46.4} & {\scriptsize .156--.262} & {\scriptsize 9.0--21.2} & {\scriptsize 0.0--6.3} \\
+ResNet-18 & \textbf{59.2} & \textbf{89.1} & \textbf{.706} & 24.5 & \textbf{35.9} \\[-2pt]
+\,+ SupCon & {\scriptsize 51.1--67.7} & {\scriptsize 83.3--94.6} & {\scriptsize .642--.772} & {\scriptsize 12.5--37.8} & {\scriptsize 26.4--45.2} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{results_test.pdf}
+\caption{Test results on detector crops with 95\% ray-level bootstrap ranges (error bars).}
+\label{fig:results}
+\end{figure}
+
+\subsection{Effect of cropping}
+Fig.~\ref{fig:fullcrop} compares full photos with detector crops. Cropping raised ResNet-18 from 47.8\% to 59.2\%
+top-1 and from 84.2\% to 89.1\% top-5, and raised SIFT top-1 from 17.9\% to 22.3\%; OpenCLIP gained in top-5 (32.6\%
+to 40.2\%) but not in top-1. Background (open water, divers, lights, other mantas) takes up much of a full photo and
+is shared across rays filmed at the same site, so removing it leaves more of the image for the spot pattern. The
+detector found 59 of the 60 validation boxes at IoU $\ge0.5$ (98.3\%).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{full_vs_crop.pdf}
+\caption{Top-1 and top-5 on test queries with full photos (gray) and detector crops (color). Full-photo numbers are
+from a development run with the same split (see Protocol).}
+\label{fig:fullcrop}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{test_examples.png}
+\caption{Three randomly sampled test queries (left: detector crop) and the best catalog photo of each of the five
+top-ranked rays, with similarities. The correct ray is outlined in green.}
+\label{fig:examples}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{dive_examples.png}
+\caption{The author's own Kona dive photos, never seen by the system, ranked against the whole catalog. The true
+identities are unknown; the demo shows these candidates for a person to confirm.}
+\label{fig:dive}
+\end{figure*}
+
+\subsection{Choices made on validation}
+Table~\ref{tab:ablation} shows the training choices compared on validation. Stopping on mAP@5 instead of top-5 did
+not help, and the three temperatures are within 0.005 mAP@5 of each other, so the result is not sensitive to these
+settings; $\tau=0.1$ (best epoch 9) was kept. For the no-confident-match rule, the score rule accepted 43.7\% of
+validation queries correctly at 10\% false matches, against 17.5\% for the margin rule, so ResNet-18 uses the score
+rule (cutoff 0.942). SIFT kept the margin rule (cutoff 41.5 good matches) and OpenCLIP the score rule.
+
+\begin{table}[t]
+\caption{Training choices compared on validation (126 queries). The kept setting is in bold.}
+\label{tab:ablation}
+\centering
+\begin{tabular}{llcccc}
+\toprule
+Stop on & $\tau$ & Best epoch & Top-1 & Top-5 & mAP@5 \\
+\midrule
+top-5 & 0.05 & 13 & 66.7 & 87.3 & .753 \\
+\textbf{top-5} & \textbf{0.10} & \textbf{9} & \textbf{67.5} & \textbf{89.7} & \textbf{.758} \\
+top-5 & 0.20 & 11 & 66.7 & 88.1 & .755 \\
+mAP@5 & 0.10 & 10 & 66.7 & 86.5 & .752 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Saying ``no confident match''}
+On validation every rule was set to 10\% false matches. On test rays, SIFT's margin rule stayed close (9.8\%), but
+ResNet-18's score cutoff gave 24.5\% false matches (range 12.5--37.8\%). The cutoff was fitted on queries from only
+25 rays, and the similarity of a ray to its nearest look-alike varies a lot between rays, so a single threshold did
+not transfer. Even so, ResNet-18 answered correctly and confidently for 35.9\% of test queries, eight times as often
+as SIFT. In practice the system should present the top five as candidates for a person to confirm, which is how the
+demo app works.
+
+\subsection{Examples and speed}
+Fig.~\ref{fig:examples} shows three randomly sampled test queries. In the first and third the correct ray is ranked
+first; in the third it is not named because its score (0.94) is just below the cutoff. In the second, a photo with
+strong lighting and a partly hidden belly, the correct ray is second. The model compares the dark marks between the
+gill slits and the spot clusters on the belly and wings, and wrong candidates usually share a similar central mark.
+Fig.~\ref{fig:dive} shows three photos taken by the author on a Kona night dive, outside the catalog. Two receive a confident match whose central mark and spot clusters look consistent with the catalog photo (not yet
+confirmed by the catalog's curators); the third, a distant and low-contrast view, receives no confident match. Ranking all 184 test queries (including embedding the gallery) took 18.8 s for ResNet-18, 21.4 s for OpenCLIP
+and 290.8 s for SIFT on the T4. On a laptop (Apple M1 Pro) one photo takes 0.1--0.6 s from loading to top five.
+
+\subsection{Limitations}
+\begin{itemize}
+\item \textbf{Small evaluation sets.} Validation and test each contain about 25 rays, so the ranges in
+Table~\ref{tab:main} are wide (e.g.\ 51--68\% top-1). The comparison between methods is clear, but small differences,
+such as those in Table~\ref{tab:ablation}, are within noise. Each setting was trained once.
+\item \textbf{No-confident-match rule.} As shown above, its false-match rate on new rays is about two and a half times
+the target.
+\item \textbf{Labels and data.} Catalog labels are assumed correct. Queries come from later dives at the same few
+sites, often by the same photographers, so the test does not cover other regions, cameras or seasons. Only photos
+flagged as identification photos are used; poor-angle photos are out of scope.
+\item \textbf{Detector sample.} The 300 detector photos were sampled from all rays, including test rays. The detector
+only draws a box and learns no identity, so this does not leak identities, but it may make crops on test photos
+slightly better than on brand-new photos.
+\item \textbf{Test runs during development.} Test numbers were printed twice before the final run (see Protocol). They
+did not change any setting, but strictly the final test set was not seen only once.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------------
+\section{Conclusion}\label{sec:conclusion}
+
+Fine-tuning a small network on manta identities clearly improves retrieval from unseen belly photos: on rays never
+seen in training, a ResNet-18 trained with a supervised contrastive loss ranks the correct ray first 59\% of the time
+and in the top five 89\% of the time, against 22\% and 42\% for SIFT and 11\% and 40\% for a frozen OpenCLIP model.
+Cropping the manta with a small detector helped every method, and the result did not depend on the temperature or the
+early-stopping metric. The strengths of the system are a split that matches real use, uncertainty ranges on every
+number, and a tool that runs offline in under a second. Its main shortcoming is the ``no confident match'' decision,
+which made two and a half times as many false matches on new rays as intended, so it should support rather than
+replace the person who confirms an identification. For catalog volunteers, a top-five list that contains the right
+ray nine times out of ten would turn a search through 379 rays into a comparison of five.
+
+Future work: train on more rays (only 74 were used for training), fine-tune a stronger backbone such as the CLIP
+encoder itself, average embeddings over small rotations of the query, calibrate the no-match cutoff on many more
+rays or per ray, and test on photos from other sites and seasons, with blurred and low-contrast photos.
+
+% ---------------------------------------------------------------------------------------------------
+\begin{thebibliography}{99}
+\bibitem{marshall2012} A.~D. Marshall and S.~J. Pierce, ``The use and abuse of photographic identification in sharks
+and rays,'' \emph{J. Fish Biology}, vol.~80, no.~5, pp.~1361--1379, 2012.
+\bibitem{mantacatalog} Manta Pacific Research Foundation, ``Kona manta ray identification catalog,''
+\url{https://www.mantarays.info/}, accessed Nov.~2026.
+\bibitem{arzoumanian2005} Z.~Arzoumanian, J.~Holmberg, and B.~Norman, ``An astronomical pattern-matching algorithm for
+computer-aided identification of whale sharks \emph{Rhincodon typus},'' \emph{J. Applied Ecology}, vol.~42, no.~6,
+pp.~999--1011, 2005.
+\bibitem{lowe2004} D.~G. Lowe, ``Distinctive image features from scale-invariant keypoints,'' \emph{Int. J. Computer
+Vision}, vol.~60, no.~2, pp.~91--110, 2004.
+\bibitem{bolger2012} D.~T. Bolger, T.~A. Morrison, B.~Vance, D.~Lee, and H.~Farid, ``A computer-assisted system for
+photographic mark--recapture analysis,'' \emph{Methods in Ecology and Evolution}, vol.~3, no.~5, pp.~813--822, 2012.
+\bibitem{town2013} C.~Town, A.~Marshall, and N.~Sethasathien, ``Manta Matcher: Automated photographic identification
+of manta rays using keypoint features,'' \emph{Ecology and Evolution}, vol.~3, no.~7, pp.~1902--1914, 2013.
+\bibitem{moskvyak2019} O.~Moskvyak, F.~Maire, A.~O. Armstrong, F.~Dayoub, and M.~Baktashmotlagh, ``Robust
+re-identification of manta rays from natural markings by learning pose invariant embeddings,'' arXiv:1902.10847,
+2019.
+\bibitem{cermak2024} V.~\v{C}erm\'{a}k, L.~Picek, L.~Adam, and K.~Papafitsoros, ``WildlifeDatasets: An open-source
+toolkit for animal re-identification,'' in \emph{Proc. IEEE/CVF Winter Conf. Applications of Computer Vision (WACV)},
+2024, pp.~5953--5963.
+\bibitem{khosla2020} P.~Khosla \emph{et al.}, ``Supervised contrastive learning,'' in \emph{Advances in Neural
+Information Processing Systems (NeurIPS)}, vol.~33, 2020, pp.~18661--18673.
+\bibitem{radford2021} A.~Radford \emph{et al.}, ``Learning transferable visual models from natural language
+supervision,'' in \emph{Proc. Int. Conf. Machine Learning (ICML)}, 2021, pp.~8748--8763.
+\bibitem{openclip} G.~Ilharco \emph{et al.}, ``OpenCLIP,'' Zenodo, 2021, doi: 10.5281/zenodo.5143773.
+\bibitem{musgrave2020} K.~Musgrave, S.~Belongie, and S.-N. Lim, ``A metric learning reality check,'' in \emph{Proc.
+European Conf. Computer Vision (ECCV)}, 2020, pp.~681--699.
+\bibitem{yolov8} G.~Jocher, A.~Chaurasia, and J.~Qiu, ``Ultralytics YOLOv8,'' 2023. [Online]. Available:
+\url{https://github.com/ultralytics/ultralytics}
+\bibitem{he2016} K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in
+\emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp.~770--778.
+\bibitem{loshchilov2019} I.~Loshchilov and F.~Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. Int.
+Conf. Learning Representations (ICLR)}, 2019.
+\bibitem{field2007} C.~A. Field and A.~H. Welsh, ``Bootstrapping clustered data,'' \emph{J. Royal Statistical Society:
+Series B}, vol.~69, no.~3, pp.~369--390, 2007.
+\end{thebibliography}
+
+% ---------------------------------------------------------------------------------------------------
+\section*{Team Contributions}
+This is an individual project. Jenna (Yiyun) Jia did all of the work: the proposal, data download and split, hand
+labeling of the 300 detector boxes, training and evaluation, the demo app and this report.
+
+\section*{AI Tool Disclosure}
+I used Claude (Anthropic) as a coding and writing assistant: it helped write the Colab notebook, the download,
+inference and figure scripts and the Streamlit app, explained concepts such as SupCon and the bootstrap, and helped
+draft and edit this report. I made the design decisions, ran every experiment, checked all numbers against the
+notebook outputs, and can explain every part of the code and every choice in the report.
+
+\end{document}

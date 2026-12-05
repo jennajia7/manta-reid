@@ -1,0 +1,17 @@
+# Data and trained weights are downloaded, never committed (see README)
+data/
+models/*
+!models/README.md
+predictions/
+# Python / OS / editor
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+.venv/
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.out
+report/*.bbl
+report/*.blg

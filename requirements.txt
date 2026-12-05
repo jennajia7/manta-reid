@@ -1,0 +1,14 @@
+# Inference and demo (predict.py, demo_app.py). Versions are the ones the demo was tested with.
+torch==2.11.0
+torchvision==0.26.0
+ultralytics==8.4.227
+numpy==2.5.5
+pandas==2.3.3
+pillow==11.3.0
+streamlit==1.55.0
+requests==2.32.3
+# Only needed to regenerate the report figures (scripts/make_figures.py)
+matplotlib==3.10.6
+# Training and evaluation run in Colab (notebooks/MantaRayID.ipynb), which provides torch and installs
+# ultralytics and open_clip_torch itself; for a local run of the notebook also install:
+#   open_clip_torch==3.3.0  opencv-python-headless==4.13.0.92

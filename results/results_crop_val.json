@@ -1,0 +1,70 @@
+{
+  "results": {
+    "SIFT": {
+      "val": {
+        "top1": 0.2222222222222222,
+        "top5": 0.4365079365079365,
+        "mAP@5": 0.29867724867724865,
+        "queries": 126,
+        "score_threshold": 238.5,
+        "score_false_match": 0.10317460317460317,
+        "score_accepted_top1": 0.007936507936507936,
+        "margin_threshold": 41.5,
+        "margin_false_match": 0.10317460317460317,
+        "margin_accepted_top1": 0.03968253968253968,
+        "seconds": 247.9
+      },
+      "rule": "margin"
+    },
+    "OpenCLIP": {
+      "val": {
+        "top1": 0.1349206349206349,
+        "top5": 0.4126984126984127,
+        "mAP@5": 0.22460317460317458,
+        "queries": 126,
+        "score_threshold": 0.9587220847606659,
+        "score_false_match": 0.10317460317460317,
+        "score_accepted_top1": 0.023809523809523808,
+        "margin_threshold": 0.012526512145996094,
+        "margin_false_match": 0.10317460317460317,
+        "margin_accepted_top1": 0.015873015873015872,
+        "seconds": 19.7
+      },
+      "rule": "score"
+    },
+    "ResNet-18 SupCon": {
+      "val": {
+        "top1": 0.6746031746031746,
+        "top5": 0.8968253968253969,
+        "mAP@5": 0.758068783068783,
+        "queries": 126,
+        "score_threshold": 0.9416686594486237,
+        "score_false_match": 0.10317460317460317,
+        "score_accepted_top1": 0.4365079365079365,
+        "margin_threshold": 0.06895992159843445,
+        "margin_false_match": 0.10317460317460317,
+        "margin_accepted_top1": 0.1746031746031746,
+        "seconds": 16.9
+      },
+      "rule": "score"
+    }
+  },
+  "resnet_runs": [
+    {
+      "early stopping on": "top5",
+      "temperature": 0.1,
+      "best epoch": 9,
+      "val top-1": 0.6746031746031746,
+      "val top-5": 0.8968253968253969,
+      "val mAP@5": 0.758068783068783
+    },
+    {
+      "early stopping on": "mAP@5",
+      "temperature": 0.1,
+      "best epoch": 10,
+      "val top-1": 0.6666666666666666,
+      "val top-5": 0.8650793650793651,
+      "val mAP@5": 0.7518518518518519
+    }
+  ]
+}
