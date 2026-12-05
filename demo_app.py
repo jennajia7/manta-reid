@@ -230,21 +230,42 @@ options = [f"#{i} {c.name}" for i, c in enumerate(top, start=1)]
 pick = st.radio("Candidate", options, horizontal=True, label_visibility="collapsed")
 cand = top[options.index(pick)]
 ray_photos = photos[cand.ray_id]
-if len(ray_photos) > 1:
-    k = st.slider(f"{cand.name}: photo (1 = most similar to yours)", 1, len(ray_photos), 1, key=f"photo_{cand.ray_id}")
-else:
-    k = 1
+n = len(ray_photos)
+
+# Which of this ray's photos is shown (0 = most similar). Remembered per query photo and ray.
+pos_key = f"pos_{hash(data)}_{cand.ray_id}"
+st.session_state.setdefault(pos_key, 0)
+
+
+def step(delta: int) -> None:
+    st.session_state[pos_key] = min(max(st.session_state[pos_key] + delta, 0), n - 1)
+
+
+k = st.session_state[pos_key]
+file, score = ray_photos[k]
+date, credit = photo_info.get(file, ("", ""))
+prev_col, info_col, next_col = st.columns([1, 6, 1], vertical_alignment="center")
+with prev_col:
+    st.button("◀ Previous", on_click=step, args=(-1,), disabled=k == 0, width="stretch",
+              key=f"prev_{pos_key}", help="A more similar photo of this ray")
+with info_col:
+    st.markdown(f"<div style='text-align:center'><b>{cand.name}: catalog photo {k + 1} of {n}</b> · similarity "
+                f"{score:.3f}" + (f" · {date}" if date else "") + (f" · photo: {credit}" if credit else "")
+                + "<br><span style='opacity:0.65'>sorted from most to least similar to your photo</span></div>",
+                unsafe_allow_html=True)
+with next_col:
+    st.button("Next ▶", on_click=step, args=(1,), disabled=k >= n - 1, width="stretch",
+              key=f"next_{pos_key}", help="A less similar photo of this ray")
+
 left, right = st.columns(2)
 with left:
     st.image(your_tile(pred.query, 720), caption="▲ YOUR PHOTO (what the model saw)", width="stretch")
 with right:
-    file, score = ray_photos[k - 1]
     tile = catalog_tile(image_dir, file, crop_catalog, 720, args.boxes)
     if tile is None:
         st.caption(f"({file} not downloaded; run scripts/download_photos.py)")
     else:
-        st.image(tile, caption=f"{cand.name}, photo {k} of {len(ray_photos)}: similarity {photo_caption(file, score, long=True)}",
-                 width="stretch")
+        st.image(tile, caption=f"{cand.name}, catalog photo {k + 1} of {n}", width="stretch")
 st.caption("Look at the dark marks between the gill slits and the spot clusters on the belly and wings; "
            "these stay the same for life.")
 
