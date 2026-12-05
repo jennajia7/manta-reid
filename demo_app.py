@@ -204,10 +204,11 @@ st.caption("Each row is one ray; its photos are sorted by similarity to your pho
            "the date it was taken). A ray's rank uses its best photo.")
 for i, c in enumerate(top, start=1):
     ray_photos = photos[c.ray_id]
+    # Title above the row, so your photo and the catalog photos start at the same height
+    st.markdown(f"**#{i} {c.name}** · similarity {c.score:.3f} · {len(ray_photos)} catalog photo"
+                + ("s" if len(ray_photos) != 1 else ""))
     cols = st.columns(1 + per_ray)
     with cols[0]:
-        st.markdown(f"**#{i} {c.name}**  \nsimilarity {c.score:.3f}  \n{len(ray_photos)} catalog photo"
-                    + ("s" if len(ray_photos) != 1 else ""))
         st.image(letterbox(pred.query, TILE), caption="your photo", width="stretch")
     for col, (file, score) in zip(cols[1:], ray_photos[:per_ray]):
         with col:
