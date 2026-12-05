@@ -9,7 +9,8 @@ Files (about 55 MB in total):
 """
 import argparse
 import os
-import urllib.request
+
+import requests  # uses its own certificate bundle, so it also works on python.org builds for macOS
 
 REPO = "jennajia7/manta-reid"
 FILES = ["detector_best.pt", "resnet18_supcon_crop_best.pt", "gallery_resnet_crop.npz"]
@@ -28,7 +29,11 @@ def main() -> None:
             continue
         url = f"https://github.com/{REPO}/releases/download/{args.tag}/{name}"
         print(f"Downloading {url}")
-        urllib.request.urlretrieve(url, dest + ".part")
+        with requests.get(url, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(dest + ".part", "wb") as fh:
+                for chunk in r.iter_content(chunk_size=1 << 20):
+                    fh.write(chunk)
         os.replace(dest + ".part", dest)  # only keep complete files
     print("Done:", ", ".join(FILES))
 
