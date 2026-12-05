@@ -68,9 +68,13 @@ def get_photo_info(path: str) -> dict:
         return {r["file"]: (r.get("date_taken") or "", r.get("photo_credit") or "") for r in csv.DictReader(f)}
 
 
-@st.cache_data(max_entries=16, show_spinner=False)
+@st.cache_resource(max_entries=16, show_spinner=False)
 def identify(data: bytes, use_crop: bool, models_dir: str):
-    """Identify a photo given as bytes; cached so moving a slider does not rerun the model."""
+    """Identify a photo given as bytes; cached so moving a slider does not rerun the model.
+
+    cache_resource keeps the result object as is. (cache_data would pickle it, which fails after Streamlit
+    reloads manta_reid on a code change while the cached model still makes objects of the old classes.)
+    """
     t0 = time.time()
     pred = get_identifier(models_dir).identify(open_photo(io.BytesIO(data)), use_detector=use_crop)
     return pred, time.time() - t0
