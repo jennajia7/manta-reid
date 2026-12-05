@@ -35,7 +35,8 @@ manta-reid/
 │   └── MantaRayID.ipynb        full training + evaluation (Colab, T4 GPU), saved with the final run's outputs
 ├── annotations/
 │   ├── detector_labels/        300 hand-drawn manta boxes (YOLO format) used to train the detector
-│   └── split.csv               the exact train/val/test split and query/gallery roles used in the report
+│   ├── split.csv               the exact train/val/test split and query/gallery roles used in the report
+│   └── catalog_boxes.csv       detector boxes for the catalog photos (made by the notebook), to show them cropped
 ├── results/                    final result tables (CSV + JSON) written by the notebook
 ├── demo_photos/                three of the author's own Kona dive photos (not in the catalog), for trying it out
 ├── report/                     LaTeX source, figures and the compiled PDF
@@ -155,8 +156,10 @@ and writes:
 
 - `predictions/predictions.csv`: one row per photo with `verdict` (`match` / `no confident match`), the detector
   confidence, the time taken, and the name, ID and similarity of the top five rays;
-- with `--sheets`, `predictions/<photo>_top5.jpg`: the crop next to the best catalog photo of each candidate
-  (needs the catalog photos from step 2; without them gray boxes are drawn).
+- with `--sheets`, `predictions/<photo>_top5.jpg`: one row per candidate ray, with the query crop next to that
+  ray's most similar catalog photos, cropped to the manta (`--per-ray N`, default 4). Seeing several photos of a
+  ray makes it much easier to check a match than a single, possibly unclear, photo. Needs the catalog photos from
+  step 2; without them gray boxes are drawn.
 
 Expected output on the three demo photos (about 0.1–0.6 s per photo on an M1 Pro):
 
@@ -167,8 +170,8 @@ kona_dive_3.jpg: MATCH Shea Ray | top 5: Shea Ray (0.978), ...
 ```
 
 Other options: `--models DIR` (default `models`), `--catalog-images DIR` (default `data/manta_full/images`),
-`--no-detector` (use the whole photo). Only `models/` is required; the catalog photos are only used for the
-pictures.
+`--boxes FILE` (default `annotations/catalog_boxes.csv`), `--no-detector` (use the whole photo). Only `models/`
+is required; the catalog photos and boxes are only used for the pictures.
 
 ## 6. Demo app
 
@@ -176,8 +179,15 @@ pictures.
 streamlit run demo_app.py
 ```
 
-Opens in the browser at http://localhost:8501. Upload a belly photo (or pick one of the demo photos) to see the
-detector box, the crop, the verdict and the five closest rays with their best catalog photo and catalog details.
+Opens in the browser at http://localhost:8501. Upload a belly photo (or pick one of the demo photos) to see:
+
+- the detector box, the crop the model saw, and the verdict (match / no confident match);
+- **the five closest rays**, one row each, with several of that ray's catalog photos sorted by similarity to your
+  photo and cropped to the manta (the sidebar sets how many, or turns cropping off);
+- **a side-by-side view**: pick a candidate and step through all of its catalog photos next to yours, with the date
+  and photographer of each;
+- catalog details (MPRF number, sex, species, notes) for the five rays.
+
 Runs fully offline. Different folders can be given after `--`:
 `streamlit run demo_app.py -- --models models --catalog data/manta_full --samples demo_photos`.
 

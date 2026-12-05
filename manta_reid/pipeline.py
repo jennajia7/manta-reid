@@ -9,9 +9,10 @@ One photo goes through four steps, each matching the training notebook exactly:
 """
 from __future__ import annotations
 
+import csv
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import torch
@@ -160,6 +161,12 @@ class Gallery:
                                  self.files[self._order[best[i]]]))
         return out
 
+    def ray_photos(self, q: np.ndarray, ray_id: str) -> list[tuple[str, float]]:
+        """All catalog photos of one ray as (file, similarity to the query), most similar first."""
+        idx = np.flatnonzero(self.rays == ray_id)
+        s = self.emb[idx] @ q
+        return [(str(self.files[idx[i]]), float(s[i])) for i in np.argsort(-s)]
+
     def is_confident(self, ranked: list[Candidate]) -> bool:
         """Apply the rule chosen on validation: "score" (top-1 score) or "margin" (top-1 minus top-2)."""
         if self.threshold is None or not ranked:
@@ -178,6 +185,37 @@ def load_catalog_info(path: str) -> dict:
         return {str(m.get("_mantaID")): m for m in json.load(f)}
 
 
+def load_catalog_boxes(path: str) -> dict[str, tuple]:
+    """Detector boxes for the catalog photos (file -> (x1, y1, x2, y2, conf) in 0-1 coordinates).
+
+    Made by the notebook (Section 3) with the same detector; used only to show catalog photos cropped
+    to the manta. Returns {} if the file is missing.
+    """
+    if not os.path.isfile(path):
+        return {}
+    with open(path, newline="") as f:
+        return {r["file"]: tuple(float(r[k]) for k in ("x1", "y1", "x2", "y2", "conf")) for r in csv.DictReader(f)}
+
+
+def open_catalog_photo(image_dir: str, file: str, boxes: dict | None = None) -> Image.Image | None:
+    """A catalog photo, cropped to the manta when its box is known; None if the photo is not downloaded."""
+    path = os.path.join(image_dir, file)
+    if not os.path.isfile(path):
+        return None
+    im = open_photo(path)
+    box = (boxes or {}).get(file)
+    return crop(im, box) if box else im
+
+
+def letterbox(im: Image.Image, size: int, color=(14, 17, 23)) -> Image.Image:
+    """Fit a photo inside a size x size square without stretching it, so tiles line up in a grid."""
+    im = im.copy()
+    im.thumbnail((size, size))
+    out = Image.new("RGB", (size, size), color)
+    out.paste(im, ((size - im.width) // 2, (size - im.height) // 2))
+    return out
+
+
 @dataclass
 class Prediction:
     """Everything one query produces."""
@@ -186,6 +224,7 @@ class Prediction:
     query: Image.Image          # the image the model saw (crop, or whole photo)
     ranked: list[Candidate]
     confident: bool
+    embedding: np.ndarray = field(default=None, repr=False)  # the query's 128-number embedding
 
 
 class Identifier:
@@ -210,5 +249,6 @@ class Identifier:
         small = shrink(photo)
         box = detect(self.detector, small) if (use_detector and self.detector is not None) else None
         query = crop(small, box) if box else small  # fall back to the whole photo, as in the notebook
-        ranked = self.gallery.rank(embed(self.model, query, self.device))
-        return Prediction(small, box, query, ranked, self.gallery.is_confident(ranked))
+        q = embed(self.model, query, self.device)
+        ranked = self.gallery.rank(q)
+        return Prediction(small, box, query, ranked, self.gallery.is_confident(ranked), q)
