@@ -188,6 +188,10 @@ Opens in the browser at http://localhost:8501. Upload a belly photo (or pick one
   and photographer of each;
 - catalog details (MPRF number, sex, species, notes) for the five rays.
 
+To see what happens with a ray that is not in the catalog, choose a ray under **Test: hide a ray from the catalog**
+in the sidebar. All of that ray's catalog photos are left out, so a photo of it acts like a new ray. For example,
+pick `kona_dive_1.jpg` (Vinny Ray) and hide Vinny Ray: the answer changes from a match to "no confident match".
+
 Runs fully offline. Different folders can be given after `--`:
 `streamlit run demo_app.py -- --models models --catalog data/manta_full --samples demo_photos`.
 

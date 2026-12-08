@@ -142,11 +142,18 @@ with st.sidebar:
                                     "the full catalog photos.")
     per_ray = st.slider("Catalog photos per ray", 1, 8, 4,
                         help="How many of each candidate's photos to show, most similar first.")
+    ray_names = sorted(((gal.names[r], r) for r in gal.ray_ids), key=lambda t: t[0].lower())
+    hide = st.selectbox("Test: hide a ray from the catalog", ["(none)"] + [f"{n} (#{r})" for n, r in ray_names],
+                        help="Leaves out every catalog photo of one ray, so a photo of that ray acts like a ray "
+                             "the model has never seen. Shows what the app does with a new ray.")
+    hidden_ray = None if hide == "(none)" else ray_names[[f"{n} (#{r})" for n, r in ray_names].index(hide)][1]
     st.divider()
     epoch = ident.checkpoint_info.get("epoch")
     st.caption(f"Model: ResNet-18 + SupCon, `{ident.model_name}`"
                + (f" (best epoch {epoch + 1})" if epoch is not None else ""))
-    st.caption(f"Catalog: {len(gal):,} photos of {len(gal.ray_ids)} rays")
+    n_out = int((gal.rays == hidden_ray).sum()) if hidden_ray else 0
+    st.caption(f"Catalog: {len(gal) - n_out:,} photos of {len(gal.ray_ids) - bool(hidden_ray)} rays"
+               + (f" ({gal.names[hidden_ray]} hidden)" if hidden_ray else ""))
     if gal.threshold is not None:
         what = "gap between #1 and #2" if gal.rule == "margin" else "top score"
         st.caption(f"Confident when the {what} ≥ {gal.threshold:.3f} "
@@ -186,15 +193,24 @@ with c2:
     elif use_crop and ident.detector is not None:
         st.warning("The detector found no manta in this photo, so the whole photo is used. Results may be weaker.")
 
-best = pred.ranked[0]
-if pred.confident:
+# Test mode: drop the hidden ray from the ranking (the ranking already holds every ray, so this is exact)
+ranked = [c for c in pred.ranked if c.ray_id != hidden_ray]
+confident = gal.is_confident(ranked)
+if hidden_ray is not None:
+    n_hidden = int((gal.rays == hidden_ray).sum())
+    st.info(f"**Test mode:** {gal.names[hidden_ray]} and all {n_hidden} of their catalog photos are hidden, so a "
+            f"photo of {gal.names[hidden_ray]} acts like a ray that is not in the catalog. The right answer is "
+            "then \"no confident match\".")
+
+best = ranked[0]
+if confident:
     st.success(f"**Match: {best.name}** (similarity {best.score:.3f}). Compare the spots below to confirm.")
 else:
     st.warning("**No confident match.** This may be a ray that is not in the catalog, or the photo may be "
                "unclear. The five closest rays are below for a person to check.")
 st.caption(f"Took {elapsed:.2f} s on {ident.device}.")
 
-top = pred.ranked[:TOP_K]
+top = ranked[:TOP_K]
 photos = {c.ray_id: gal.ray_photos(pred.embedding, c.ray_id) for c in top}
 
 
