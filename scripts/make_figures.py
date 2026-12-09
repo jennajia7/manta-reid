@@ -2,8 +2,8 @@
 
     python scripts/make_figures.py [--out report/figures]
 
-Needs results/ (saved by the notebook) for the charts. The "ray not in the catalog" check needs only
-models/gallery_resnet_crop.npz; the example figures and the re-check also need data/manta_full/images (see README).
+Needs results/ (saved by the notebook) for the charts. The re-checks of the test numbers need only models/
+(scripts/download_weights.py); the example figures also need data/manta_full/images (see README).
 """
 from __future__ import annotations
 
@@ -185,10 +185,14 @@ def main() -> None:
 
     split = pd.read_csv(args.split, dtype=str)
     gallery_path = os.path.join(args.models, "gallery_resnet_crop.npz")
-    if os.path.isfile(gallery_path):
-        unseen_ray_check(gallery_path, split)
-    if not (os.path.isdir(args.models) and os.path.isdir(args.images)):
-        print("models/ or catalog images missing: skipping the example figures and the re-check")
+    if not os.path.isfile(gallery_path):
+        print("models/ missing (run scripts/download_weights.py): skipping the re-checks and example figures")
+        return
+    # These checks use only the exported embeddings, so they run without the catalog photos
+    recheck_test(Identifier(args.models), split)
+    unseen_ray_check(gallery_path, split)
+    if not os.path.isdir(args.images):
+        print("catalog images missing (run scripts/download_photos.py): skipping the example figures")
         return
 
     # Field photos the model never saw (taken by the author on a Kona night dive); no ground truth
@@ -201,7 +205,8 @@ def main() -> None:
                                for i, f in enumerate(dive, 1)], args.images, os.path.join(args.out, "dive_examples.png"))
 
     # Test queries, ranked against the test gallery only (as in the evaluation); fixed picks so the figure is stable
-    recheck_test(ident, split)
+    restrict_gallery(ident, set(split.loc[((split["split"] == "test") & (split["role"] == "gallery"))
+                                          | (split["role"] == "distractor"), "file"]))
     q = split[(split["split"] == "test") & (split["role"] == "query")].reset_index(drop=True)
     picks = q.sample(3, random_state=7)
     rows = [(os.path.join(args.images, f), f"Query: {n}", ray)

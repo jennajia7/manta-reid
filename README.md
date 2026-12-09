@@ -111,7 +111,7 @@ Settings are in the first code cell of Section 0:
 | `QUICK_TEST = True` | tiny subset and 1 epoch, to check every cell runs (a few minutes) |
 | `RUN_TEST = False` | validation numbers only; this is how all choices were made |
 | `RUN_TEST = True` | also evaluate on the test rays (the saved notebook has this on: it is the final run) |
-| `TEMPERATURES`, `EARLY_STOP_METRICS` | SupCon temperature sweep and early-stopping metric, picked on validation |
+| `TEMPERATURES`, `EARLY_STOP_METRICS` | SupCon temperature sweep and early-stopping metric, picked on validation. The saved run uses `['top5']`; the report's mAP@5 row (Table III) came from an earlier validation-only run with `['top5', 'mAP@5']` |
 | `SEED = 42` | split, sampling and training seed |
 
 Paths at the top of that cell (`/content/...`, `/content/drive/MyDrive/Manta`) are Colab paths; change
@@ -209,10 +209,10 @@ Runs fully offline. Different folders can be given after `--`:
 python scripts/make_figures.py
 ```
 
-Rebuilds `report/figures/` from `results/` (charts) and, if `models/` and the catalog photos are present, the
-example figures. It also recomputes the test top-1, top-5 and mAP@5 from the exported embeddings and
-`annotations/split.csv`; it should print `top-1 59.2%, top-5 89.1%, mAP@5 0.706`, the same as
-`results/results_crop_test.csv`.
+Rebuilds `report/figures/` from `results/` (charts) and, if the catalog photos are present, the example
+figures. With only `models/` (step 4, no photo download needed) it also recomputes the test top-1, top-5 and mAP@5
+from the exported embeddings and `annotations/split.csv`; it should print `top-1 59.2%, top-5 89.1%, mAP@5 0.706`,
+the same as `results/results_crop_test.csv`.
 
 It also checks how often a ray that is not in the catalog still gets a confident (wrong) name: each test query is
 compared with a catalog that has its own ray removed. This needs only `models/gallery_resnet_crop.npz`. It should
