@@ -19,7 +19,7 @@ Fine-Tuned Embeddings vs.\ SIFT and CLIP}
 
 \author{\IEEEauthorblockN{Jenna (Yiyun) Jia}
 \IEEEauthorblockA{Khoury College of Computer Sciences, Northeastern University\\
-CS5330 Pattern Recognition and Computer Vision, Fall 2026}}
+CS5330 Pattern Recognition and Computer Vision, Fall 2026 \,$\cdot$\, Code: \url{https://github.com/jennajia7/manta-reid}}}
 
 \maketitle
 
@@ -188,8 +188,7 @@ full-photo numbers in Fig.~\ref{fig:fullcrop} come from the first of those runs.
 
 \textbf{Implementation.} Training and evaluation run in one Colab notebook on an NVIDIA T4 GPU (about 70 s per
 epoch). The detector, the model and the embeddings of all catalog photos are exported, so the command-line tool and
-the demo app run on a laptop without retraining. Code, weights and instructions:
-\url{https://github.com/jennajia7/manta-reid}.
+the demo app run on a laptop without retraining.
 
 % ---------------------------------------------------------------------------------------------------
 \section{Results}\label{sec:results}
@@ -288,12 +287,11 @@ mAP@5 & 0.10 & 10 & 66.7 & 86.5 & .752 \\
 All cutoffs were set for 10\% false matches on validation. On test rays SIFT stayed close (9.8\%), but ResNet-18 named
 a wrong ray 24.5\% of the time (range 12.5--37.8\%). The cutoff was set on only 25 rays, and how closely a ray
 resembles its nearest look-alike varies a lot from ray to ray, so one cutoff did not carry over. Even so, ResNet-18
-gave a confident and correct answer for 35.9\% of test queries, eight times as often as SIFT. The test above compares
-each query only with the test catalog. The demo compares a photo with all 4,240 photos, and more rays means more
-chances that one looks close: repeating the test against the whole catalog (after the final run, with no setting
-changed) gave a wrong confident name for 44.0\% of test queries (range 30.7--57.8\%). In practice the system
-should show the top five for a person to confirm, which is what the demo app does. The demo can also hide any one
-ray from the catalog, so a photo of that ray shows what happens with a ray the system has never seen.
+gave a confident and correct answer for 35.9\% of test queries, eight times as often as SIFT. Against the whole
+4,240-photo catalog that the demo searches, more rays give more chances of a look-alike: the same test (run after
+the final run, with no setting changed) gave a wrong confident name for 44.0\% of test queries (range 30.7--57.8\%). In practice the system
+should show the top five for a person to confirm, which is what the demo app does. The demo can also hide any ray
+from the catalog to show this case.
 
 \subsection{Examples and speed}
 Fig.~\ref{fig:examples} shows three randomly chosen test queries. In the first and third the correct ray is ranked
@@ -307,12 +305,12 @@ OpenCLIP and 290.8 s for SIFT on the T4. On a laptop (Apple M1 Pro) one photo ta
 
 \subsection{Hard cases}
 Following feedback on the project update, the demo was tried on photos outside the test set. Photos already cropped
-tightly to the manta were still matched confidently to the right ray (0.985 and 0.984 for dive photos 3 and 1 of Fig.~\ref{fig:dive}). Crops
-of only the middle of the belly, with the head and wings cut off, were weaker: one still matched (0.970, with a
+tightly to the manta were still matched confidently to the right ray (0.985 and 0.984 for dive photos 3 and 1 of Fig.~\ref{fig:dive}). Belly-only
+crops, with the head and wings cut off, were weaker: one still matched (0.970, with a
 different ray close behind at 0.968), and in the other the right ray was ranked first but scored 0.923, so no name
 was given. Photos of a penguin and a zebra got no confident match (top scores 0.885 and 0.804), although the
-detector boxed both as mantas. A manta photographed outside Hawaii, so not in the catalog, also got no confident
-match, but its top score (0.916) was close to the cutoff.
+detector boxed both as mantas. A manta from outside Hawaii, not in the catalog, also got no confident match, but
+scored close to the cutoff (0.916).
 
 \subsection{Limitations}
 \begin{itemize}
