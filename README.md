@@ -38,7 +38,8 @@ manta-reid/
 │   ├── split.csv               the exact train/val/test split and query/gallery roles used in the report
 │   └── catalog_boxes.csv       detector boxes for the catalog photos (made by the notebook), to show them cropped
 ├── results/                    final result tables (CSV + JSON) written by the notebook
-├── demo_photos/                three of the author's own Kona dive photos (not in the catalog), for trying it out
+├── demo_photos/                the author's own Kona dive photos (not in the catalog), for trying it out:
+│                                three originals and four cropped copies (tight on the manta, or belly only)
 ├── report/                     LaTeX source, figures and the compiled PDF
 ├── models/                     (not committed) trained model files go here
 └── data/                       (not committed) catalog photos go here
@@ -161,13 +162,20 @@ and writes:
   ray makes it much easier to check a match than a single, possibly unclear, photo. Needs the catalog photos from
   step 2; without them gray boxes are drawn.
 
-Expected output on the three demo photos (about 0.1–0.6 s per photo on an M1 Pro):
+Expected output on the demo photos (about 0.1–0.6 s per photo on an M1 Pro):
 
 ```
 kona_dive_1.jpg: MATCH Vinny Ray | top 5: Vinny Ray (0.988), ...
+kona_dive_1_cropped_belly.jpg: no confident match | top 5: Vinny Ray (0.923), ...
+kona_dive_1_cropped_tight.jpg: MATCH Vinny Ray | top 5: Vinny Ray (0.984), ...
 kona_dive_2.jpg: no confident match | top 5: Koie (0.895), ...
 kona_dive_3.jpg: MATCH Shea Ray | top 5: Shea Ray (0.978), ...
+kona_dive_3_cropped_belly.jpg: MATCH Shea Ray | top 5: Shea Ray (0.970), ...
+kona_dive_3_cropped_tight.jpg: MATCH Shea Ray | top 5: Shea Ray (0.985), ...
 ```
+
+The cropped copies show that a photo already cropped to the manta works as well as the original, while a crop of
+only the belly loses confidence (report, Sec. IV, "Hard cases").
 
 Other options: `--models DIR` (default `models`), `--catalog-images DIR` (default `data/manta_full/images`),
 `--boxes FILE` (default `annotations/catalog_boxes.csv`), `--no-detector` (use the whole photo). Only `models/`

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 
 import matplotlib
@@ -192,7 +193,9 @@ def main() -> None:
 
     # Field photos the model never saw (taken by the author on a Kona night dive); no ground truth
     ident = Identifier(args.models)
-    dive = sorted(os.listdir(args.demo_photos)) if os.path.isdir(args.demo_photos) else []
+    # Only the uncropped dive photos (kona_dive_N.jpg); the folder also holds cropped copies for the demo
+    dive = sorted(f for f in os.listdir(args.demo_photos) if re.fullmatch(r"kona_dive_\d+\.jpg", f)) \
+        if os.path.isdir(args.demo_photos) else []
     if dive:
         example_figure(ident, [(os.path.join(args.demo_photos, f), f"Dive photo {i}", None)
                                for i, f in enumerate(dive, 1)], args.images, os.path.join(args.out, "dive_examples.png"))
