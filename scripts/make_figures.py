@@ -2,8 +2,8 @@
 
     python scripts/make_figures.py [--out report/figures]
 
-Needs results/ (saved by the notebook) for the charts. The example figures and the re-check also need
-models/ and data/manta_full/images (see README).
+Needs results/ (saved by the notebook) for the charts. The "ray not in the catalog" check needs only
+models/gallery_resnet_crop.npz; the example figures and the re-check also need data/manta_full/images (see README).
 """
 from __future__ import annotations
 
@@ -101,6 +101,36 @@ def recheck_test(ident: Identifier, split: pd.DataFrame) -> None:
           f"mAP@5 {np.mean(np.where(ranks <= 5, 1 / ranks, 0)):.3f}")
 
 
+def unseen_ray_check(gallery_path: str, split: pd.DataFrame, n_boot: int = 2000, seed: int = 42) -> None:
+    """How often a ray that is not in the catalog still gets a confident (wrong) name.
+
+    Each test query is compared with a catalog that has its own ray removed, so any name given is wrong.
+    Done twice: against the evaluation gallery (test gallery + distractors, as in the notebook; the report's
+    24.5%) and against the whole catalog the demo searches (the report's 44.0%). The 95% range resamples
+    whole test rays, so photos of one ray stay together. Needs only the exported embeddings.
+    """
+    g = np.load(gallery_path, allow_pickle=True)
+    emb, files, rays = g["embeddings"], g["files"].astype(str), g["manta_id"].astype(str)
+    cutoff = float(g["threshold"])
+    pos = {f: i for i, f in enumerate(files)}
+    q_rows = split[(split["split"] == "test") & (split["role"] == "query")]
+    q = np.array([pos[f] for f in q_rows["file"]])
+    eval_files = split.loc[((split["split"] == "test") & (split["role"] == "gallery"))
+                           | (split["role"] == "distractor"), "file"]
+    for name, cat in [("evaluation gallery", np.array([pos[f] for f in eval_files if f in pos])),
+                      ("whole catalog", np.arange(len(files)))]:
+        sim = emb[q] @ emb[cat].T
+        sim[rays[q][:, None] == rays[cat][None, :]] = -1.0  # hide each query's own ray
+        wrong = (sim.max(axis=1) >= cutoff).astype(float)
+        test_rays = np.unique(rays[q])
+        rng = np.random.default_rng(seed)
+        boot = [np.concatenate([wrong[rays[q] == r] for r in rng.choice(test_rays, len(test_rays))]).mean()
+                for _ in range(n_boot)]
+        print(f"Ray not in the catalog, vs {name} ({len(cat):,} photos, {len(np.unique(rays[cat]))} rays): "
+              f"confident wrong name for {wrong.mean():.1%} of {len(q)} test queries "
+              f"(95% range {np.percentile(boot, 2.5):.1%}-{np.percentile(boot, 97.5):.1%})")
+
+
 def tile(im: Image.Image, size: int = 300) -> Image.Image:
     """Letterbox a photo into a square tile so every panel has the same size."""
     im = im.copy()
@@ -152,10 +182,13 @@ def main() -> None:
     full_vs_crop_chart(args.results, os.path.join(args.out, "full_vs_crop.pdf"))
     print("Saved charts to", args.out)
 
+    split = pd.read_csv(args.split, dtype=str)
+    gallery_path = os.path.join(args.models, "gallery_resnet_crop.npz")
+    if os.path.isfile(gallery_path):
+        unseen_ray_check(gallery_path, split)
     if not (os.path.isdir(args.models) and os.path.isdir(args.images)):
         print("models/ or catalog images missing: skipping the example figures and the re-check")
         return
-    split = pd.read_csv(args.split, dtype=str)
 
     # Field photos the model never saw (taken by the author on a Kona night dive); no ground truth
     ident = Identifier(args.models)

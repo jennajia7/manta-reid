@@ -206,6 +206,12 @@ example figures. It also recomputes the test top-1, top-5 and mAP@5 from the exp
 `annotations/split.csv`; it should print `top-1 59.2%, top-5 89.1%, mAP@5 0.706`, the same as
 `results/results_crop_test.csv`.
 
+It also checks how often a ray that is not in the catalog still gets a confident (wrong) name: each test query is
+compared with a catalog that has its own ray removed. This needs only `models/gallery_resnet_crop.npz`. It should
+print 24.5% against the evaluation gallery (the report's Table II) and 44.0% against the whole 4,240-photo
+catalog the demo searches (report, Sec. IV). The 95% ranges are resampled here with a fixed seed, so the 24.5%
+range can differ by a few tenths from the notebook's (12.5–37.8%).
+
 The report is compiled with any LaTeX distribution that has IEEEtran, for example
 `cd report && tectonic main.tex`.
 
