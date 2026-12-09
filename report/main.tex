@@ -31,7 +31,8 @@ seen in training, and each test photo comes from a later dive than the catalog p
 detector first crops the manta. On 184 test photos, a ResNet-18 trained with a supervised contrastive loss ranks the
 correct ray first 59.2\% of the time (95\% range 51.1--67.7\%) and in the top five 89.1\% of the time, against
 22.3\% and 41.8\% for SIFT and 11.4\% and 40.2\% for OpenCLIP. Cropping helped every method. The rule for saying ``no
-confident match'' made more mistakes on new rays than on validation rays (24.5\% instead of 10\%), so the system is
+confident match'' made more mistakes on new rays than on validation rays (24.5\% instead of 10\%, and 44\% when
+compared with the whole catalog), so the system is
 best used to suggest five candidates for a person to check. It runs offline on a laptop in under a second per photo.
 \end{abstract}
 
@@ -284,8 +285,12 @@ mAP@5 & 0.10 & 10 & 66.7 & 86.5 & .752 \\
 All cutoffs were set for 10\% false matches on validation. On test rays SIFT stayed close (9.8\%), but ResNet-18 named
 a wrong ray 24.5\% of the time (range 12.5--37.8\%). The cutoff was set on only 25 rays, and how closely a ray
 resembles its nearest look-alike varies a lot from ray to ray, so one cutoff did not carry over. Even so, ResNet-18
-gave a confident and correct answer for 35.9\% of test queries, eight times as often as SIFT. In practice the system
-should show the top five for a person to confirm, which is what the demo app does.
+gave a confident and correct answer for 35.9\% of test queries, eight times as often as SIFT. The test above compares
+each query only with the test catalog. The demo compares a photo with all 4,240 photos, and more rays means more
+chances that one looks close: repeating the test against the whole catalog (after the final run, with no setting
+changed) gave a wrong confident name for 44.0\% of test queries (range 30.7--57.8\%). In practice the system
+should show the top five for a person to confirm, which is what the demo app does. The demo can also hide any one
+ray from the catalog, so a photo of that ray shows what happens with a ray the system has never seen.
 
 \subsection{Examples and speed}
 Fig.~\ref{fig:examples} shows three randomly chosen test queries. In the first and third the correct ray is ranked
@@ -297,15 +302,28 @@ look consistent with the catalog photo (not yet confirmed by the catalog's curat
 low-contrast view, gets no confident match. Ranking all 184 test queries took 18.8 s for ResNet-18, 21.4 s for
 OpenCLIP and 290.8 s for SIFT on the T4. On a laptop (Apple M1 Pro) one photo takes 0.1--0.6 s.
 
+\subsection{Hard cases}
+Following feedback on the project update, the demo was tried on photos outside the test set. Photos already cropped
+tightly to the manta were still matched confidently to the right ray (0.985 and 0.984 for dive photos 3 and 1 of Fig.~\ref{fig:dive}). Crops
+of only the middle of the belly, with the head and wings cut off, were weaker: one still matched (0.970, with a
+different ray close behind at 0.968), and in the other the right ray was ranked first but scored 0.923, so no name
+was given. Photos of a penguin and a zebra got no confident match (top scores 0.885 and 0.804), although the
+detector boxed both as mantas. A manta photographed outside Hawaii, so not in the catalog, also got no confident
+match, but its top score (0.916) was close to the cutoff.
+
 \subsection{Limitations}
 \begin{itemize}
 \item \textbf{Small test set.} Validation and test each have about 25 rays, so the ranges are wide (e.g.\ 51--68\%
 top-1). The gap between methods is clear, but small differences such as those in Table~\ref{tab:ablation} are within
 noise.
 \item \textbf{``No confident match'' rule.} On new rays it made about two and a half times as many false matches as
-intended.
+intended, and more against the whole catalog (44\%). A low score cannot tell an unclear photo of a known ray from a
+ray that is not in the catalog.
+\item \textbf{Detector.} It was trained only on mantas and boxes other animals as mantas; non-mantas are rejected
+only because no catalog ray looks similar enough.
 \item \textbf{Data.} Catalog labels are assumed correct. All photos come from the same few Kona sites, often by the
-same photographers, so other regions, cameras and seasons are untested. Poor-angle photos are out of scope.
+same photographers, so other regions, cameras and seasons are untested beyond the single photo above. Poor-angle
+photos are out of scope.
 \item \textbf{Reuse.} The 300 detector photos include photos of test rays; the detector learns no identities, but
 its crops on test photos may be slightly better than on brand-new photos. Test numbers were also printed twice during
 development, though no setting was changed because of them.

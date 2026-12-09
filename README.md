@@ -217,6 +217,8 @@ The report is compiled with any LaTeX distribution that has IEEEtran, for exampl
 3. **Rank:** cosine similarity to every catalog photo; a ray's score is its best-matching photo.
 4. **Decide:** if the top score is at least 0.942 (set on validation for about 10% false matches) the top ray is
    reported as a match; otherwise "no confident match", and the top five are shown for a person to check.
+   On test rays the cutoff gave 24.5% false matches against the test catalog and 44% against the whole catalog
+   (report, Sec. IV), so always confirm a match by comparing the spots.
 
 ## Acknowledgements
 
