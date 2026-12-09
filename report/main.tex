@@ -6,6 +6,7 @@
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{url}
+\urlstyle{same}
 \usepackage[hidelinks]{hyperref}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta}
@@ -187,7 +188,8 @@ full-photo numbers in Fig.~\ref{fig:fullcrop} come from the first of those runs.
 
 \textbf{Implementation.} Training and evaluation run in one Colab notebook on an NVIDIA T4 GPU (about 70 s per
 epoch). The detector, the model and the embeddings of all catalog photos are exported, so the command-line tool and
-the demo app run on a laptop without retraining.
+the demo app run on a laptop without retraining. Code, weights and instructions:
+\url{https://github.com/jennajia7/manta-reid}.
 
 % ---------------------------------------------------------------------------------------------------
 \section{Results}\label{sec:results}
